@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>MNIST Digit Recognition with TensorFlow.js</title>
+  <!-- Load TensorFlow.js from CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+  <!-- Load MNIST dataset helper -->
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-vis"></script>
+</head>
+<body>
+  <h2>MNIST Digit Recognition</h2>
+  <pre id="output"></pre>
+
+  <script>
+    async function loadMnist() {
+      // Use tfjs built-in dataset
+      const mnist = await tf.data.mnist();
+      const trainData = mnist.train;
+      const testData = mnist.test;
+
+      const trainImages = trainData.images.reshape([60000, 28, 28, 1]).div(255);
+      const trainLabels = tf.oneHot(trainData.labels, 10);
+
+      const testImages = testData.images.reshape([10000, 28, 28, 1]).div(255);
+      const testLabels = tf.oneHot(testData.labels, 10);
+
+      return {trainImages, trainLabels, testImages, testLabels};
+    }
+
+    async function run() {
+      const {trainImages, trainLabels, testImages, testLabels} = await loadMnist();
+
+      // Define CNN model
+      const model = tf.sequential();
+      model.add(tf.layers.conv2d({
+        inputShape: [28, 28, 1],
+        filters: 32,
+        kernelSize: 3,
+        activation: 'relu'
+      }));
+      model.add(tf.layers.maxPooling2d({poolSize: [2, 2]}));
+      model.add(tf.layers.conv2d({
+        filters: 64,
+        kernelSize: 3,
+        activation: 'relu'
+      }));
+      model.add(tf.layers.maxPooling2d({poolSize: [2, 2]}));
+      model.add(tf.layers.flatten());
+      model.add(tf.layers.dense({units: 128, activation: 'relu'}));
+      model.add(tf.layers.dense({units: 10, activation: 'softmax'}));
+
+      // Compile model
+      model.compile({
+        optimizer: tf.train.adam(),
+        loss: 'categoricalCrossentropy',
+        metrics: ['accuracy']
+      });
+
+      // Train model
+      await model.fit(trainImages, trainLabels, {
+        batchSize: 128,
+        epochs: 5,
+        validationData: [testImages, testLabels],
+        callbacks: tfvis.show.fitCallbacks(
+          {name: 'Training Performance'},
+          ['loss', 'acc'],
+          {callbacks: ['onEpochEnd']}
+        )
+      });
+
+      // Evaluate model
+      const evalResult = model.evaluate(testImages, testLabels);
+      const loss = await evalResult[0].data();
+      const acc = await evalResult[1].data();
+
+      document.getElementById('output').textContent =
+        `Test Loss: ${loss}\nTest Accuracy: ${acc}`;
+
+      // Predict on first 5 test samples
+      const preds = model.predict(testImages.slice([0,0,0,0],[5,28,28,1]));
+      preds.print();
+    }
+
+    run();
+  </script>
+</body>
+</html>
